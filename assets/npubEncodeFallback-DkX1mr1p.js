@@ -1,0 +1,2 @@
+import{x as e}from"./index-fM5-EoHI.js";var t=t=>{try{return e(t)}catch(e){return console.error(`failed to encode pubkey into npub: ${t}`,e),t}};export{t};
+//# sourceMappingURL=npubEncodeFallback-DkX1mr1p.js.map
