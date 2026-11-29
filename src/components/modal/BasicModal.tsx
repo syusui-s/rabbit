@@ -12,9 +12,9 @@ export type BasicModalProps = {
 
 const BasicModal: Component<BasicModalProps> = (props) => (
   <Modal onClose={() => props.onClose?.()}>
-    <div class="w-[640px] max-w-full">
+    <div class="flex max-h-[calc(100%-3.375em)] w-[640px] max-w-full flex-col">
       <button
-        class="w-full pt-1 text-start text-fg-secondary"
+        class="w-full shrink-0 pt-1 text-start text-fg-secondary"
         aria-label="Close"
         onClick={() => props.onClose?.()}
       >
@@ -24,7 +24,7 @@ const BasicModal: Component<BasicModalProps> = (props) => (
           </Show>
         </span>
       </button>
-      <div class="scrollbar flex max-h-[calc(100vh-6em)] flex-col overflow-y-auto rounded-xl border border-border bg-bg text-fg shadow-lg">
+      <div class="scrollbar flex min-h-0 flex-col overflow-y-auto rounded-xl border border-border bg-bg text-fg shadow-lg">
         {props.children}
       </div>
     </div>
