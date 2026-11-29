@@ -6,14 +6,14 @@ import Section from '@/components/modal/config/Section';
 import RelayInfoModal from '@/components/modal/RelayInfoModal';
 import useConfig from '@/core/useConfig';
 import { useTranslation } from '@/i18n/useTranslation';
-import usePool from '@/nostr/usePool';
+import useRelayConnections from '@/nostr/useRelayConnections';
 import useRelayInfo from '@/nostr/useRelayInfo';
 import { RelayUrlRegex } from '@/utils/regex';
 
 const RelayConfig = () => {
   const i18n = useTranslation();
   const { config, addRelay, removeRelay } = useConfig();
-  const pool = usePool();
+  const { getState } = useRelayConnections();
 
   const [relayUrlInput, setRelayUrlInput] = createSignal<string>('');
 
@@ -80,7 +80,7 @@ const RelayConfig = () => {
           <For each={config().relayUrls}>
             {(relayUrl: string) => {
               const { relayInfo } = useRelayInfo(() => ({ relayUrl }));
-              const connected = () => pool().getRelay(relayUrl)?.connected ?? false;
+              const status = () => getState(relayUrl)?.status;
 
               return (
                 <li class="flex">
@@ -92,8 +92,9 @@ const RelayConfig = () => {
                       <span
                         class="inline-block size-2 rounded-full"
                         classList={{
-                          'bg-rose-500': !connected(),
-                          'bg-green-500': connected(),
+                          'bg-rose-500': status() === 'waiting' || status() == null,
+                          'bg-amber-500': status() === 'connecting',
+                          'bg-green-500': status() === 'connected',
                         }}
                         aria-label=""
                       />

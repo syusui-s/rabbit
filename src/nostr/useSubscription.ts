@@ -3,10 +3,11 @@ import { createSignal, createEffect, createMemo, onMount, onCleanup, on } from '
 import { type Filter } from 'nostr-tools/filter';
 import { type SubscribeManyParams } from 'nostr-tools/pool';
 import { type Event as NostrEvent } from 'nostr-tools/pure';
-import { insertEventIntoDescendingList } from 'nostr-tools/utils';
+import { insertEventIntoDescendingList, normalizeURL } from 'nostr-tools/utils';
 
 import useConfig from '@/core/useConfig';
 import usePool from '@/nostr/usePool';
+import useRelayConnections from '@/nostr/useRelayConnections';
 import useStats from '@/nostr/useStats';
 import epoch from '@/utils/epoch';
 
@@ -34,6 +35,11 @@ export type UseSubscriptionProps = {
   signal?: AbortSignal;
   debugId?: string;
 };
+
+/** 再接続後の購読で、最新イベントの時刻からさらに遡る秒数 */
+const ResumeMarginSec = 60;
+
+const newestCreatedAt = (events: NostrEvent[]): number | undefined => events[0]?.created_at;
 
 let count = 0;
 
@@ -128,6 +134,7 @@ const useThrottledEvents = ({
 const useSubscription = (propsProvider: () => UseSubscriptionProps | null) => {
   const { config, shouldMuteEvent } = useConfig();
   const pool = usePool();
+  const { onReconnected } = useRelayConnections();
   const [eose, setEose] = createSignal<boolean>(false);
   const props = createMemo(propsProvider);
 
@@ -177,21 +184,23 @@ const useSubscription = (propsProvider: () => UseSubscriptionProps | null) => {
     clearEvents();
     setEose(false);
 
+    const handleEvent = (event: NostrEvent) => {
+      if (onEvent != null) {
+        onEvent(event as NostrEvent & { id: string });
+      }
+      if (clientEventFilter != null && !clientEventFilter(event)) {
+        return;
+      }
+
+      addEvent(event);
+    };
+
     const sub = pool().subscribeMany(
       relayUrls,
       filters,
       options ?? {
         maxWait: 12000,
-        onevent: (event: NostrEvent) => {
-          if (onEvent != null) {
-            onEvent(event as NostrEvent & { id: string });
-          }
-          if (clientEventFilter != null && !clientEventFilter(event)) {
-            return;
-          }
-
-          addEvent(event);
-        },
+        onevent: handleEvent,
         oneose: () => {
           // sometimes `oneose` called twice
           if (eose()) return;
@@ -212,9 +221,29 @@ const useSubscription = (propsProvider: () => UseSubscriptionProps | null) => {
       },
     );
 
+    // 切断されたリレーに再接続できたら、切断中に取りこぼしたイベントを取得しつつ購読を復元する
+    const resumedSubs: Array<{ close: () => void }> = [];
+    if (continuous && options == null) {
+      const normalizedUrls = new Set(relayUrls.map(normalizeURL));
+      const stopListening = onReconnected((url) => {
+        if (!subscribing || !normalizedUrls.has(url)) return;
+        // 切断を検知した時刻は分からないので、少し余裕を持って遡る。重複は addEvent 側で除去される
+        const since = Math.min(newestCreatedAt(events()) ?? epoch(), epoch()) - ResumeMarginSec;
+        const resumedFilters = filters.map((filter) => ({
+          ...filter,
+          since: Math.max(filter.since ?? 0, since),
+        }));
+        resumedSubs.push(
+          pool().subscribeMany([url], resumedFilters, { maxWait: 12000, onevent: handleEvent }),
+        );
+      });
+      onCleanup(stopListening);
+    }
+
     onCleanup(() => {
       console.debug('startSubscription: end');
       sub.close();
+      resumedSubs.forEach((resumed) => resumed.close());
       if (subscribing) {
         subscribing = false;
         count -= 1;

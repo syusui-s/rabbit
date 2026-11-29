@@ -5,34 +5,19 @@ import GlobalModal from '@/components/modal/GlobalModal';
 import SideBar from '@/components/SideBar';
 import useConfig from '@/core/useConfig';
 import { useMountShortcutKeys } from '@/hooks/useShortcutKeys';
-import usePool from '@/nostr/usePool';
 import usePubkey from '@/nostr/usePubkey';
+import useRelayConnections from '@/nostr/useRelayConnections';
 
 const Home: Component = () => {
   useMountShortcutKeys();
 
-  const pool = usePool();
   const { config, initializeColumns } = useConfig();
   const pubkey = usePubkey();
 
+  const { setRelays } = useRelayConnections();
+
   createEffect(() => {
-    Promise.allSettled(
-      config().relayUrls.map(async (relayUrl) => {
-        try {
-          const relay = await pool().ensureRelay(relayUrl);
-          relay.onnotice = (msg: string) => {
-            console.error(`NOTICE: ${relayUrl}: ${msg}`);
-          };
-          relay.onclose = () => {
-            console.warn(`CLOSE: ${relayUrl}`);
-          };
-        } catch (err) {
-          console.error('ensureRelay failed', err);
-        }
-      }),
-    ).catch(() => {
-      /* nothing to do */
-    });
+    setRelays(config().relayUrls);
   });
 
   createEffect(() => {
