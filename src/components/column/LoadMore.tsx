@@ -59,7 +59,18 @@ export const useLoadMore = (propsProvider: () => UseLoadMoreProps): UseLoadMore 
 
   const loadOld = () => {
     const oldest = pickOldestEvent(events());
-    if (oldest == null) return;
+    if (oldest == null) {
+      // Nothing was found in the current window, so there is no event to page
+      // back from. Drop the lower bound and fetch the latest events before it.
+      const currentSince = since();
+      if (currentSince == null) return;
+      batch(() => {
+        setUntil(currentSince);
+        setSince(undefined);
+      });
+      props().onLoad?.();
+      return;
+    }
     batch(() => {
       setUntil(oldest.created_at);
       setSince(calcSince(oldest.created_at));
