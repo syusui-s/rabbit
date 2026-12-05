@@ -10,6 +10,19 @@ class Pool extends AbstractSimplePool {
   getRelay(relayUrl: string): AbstractRelay | undefined {
     return this.relays.get(normalizeURL(relayUrl));
   }
+
+  /**
+   * 切断・接続失敗したリレーを破棄する。
+   * 次の ensureRelay で新しい接続（AbstractRelay）が作られる。
+   */
+  discardRelay(relayUrl: string): void {
+    const url = normalizeURL(relayUrl);
+    const relay = this.relays.get(url);
+    if (relay == null) return;
+    relay.onclose = null;
+    relay.close();
+    this.relays.delete(url);
+  }
 }
 
 initNostrWasm()
